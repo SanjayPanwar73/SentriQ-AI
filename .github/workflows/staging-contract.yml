@@ -1,0 +1,28 @@
+name: Approved staging contract
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  contract:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    environment: sentriq-staging
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - run: python -m pip install httpx==0.28.1
+      - run: python scripts/staging_contract.py
+        env:
+          SENTRIQ_SERVICE_URL: ${{ vars.SENTRIQ_SERVICE_URL }}
+          SENTRIQ_STAGING_ORIGIN: ${{ vars.SENTRIQ_STAGING_ORIGIN }}
+          SENTRIQ_PROJECT_ID: ${{ vars.SENTRIQ_PROJECT_ID }}
+          SENTRIQ_SUITE_ID: ${{ vars.SENTRIQ_SUITE_ID }}
+          SENTRIQ_CI_EMAIL: ${{ secrets.SENTRIQ_CI_EMAIL }}
+          SENTRIQ_CI_PASSWORD: ${{ secrets.SENTRIQ_CI_PASSWORD }}

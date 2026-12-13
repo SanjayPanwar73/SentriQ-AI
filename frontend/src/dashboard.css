@@ -1,0 +1,51 @@
+.operator-stats { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); overflow: hidden; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); }
+.operator-stat { min-width: 0; padding: .95rem 1.05rem; display: grid; gap: .37rem; }
+.operator-stat + .operator-stat { border-left: 1px solid var(--line); }
+.stat-heading { display: flex; gap: .48rem; align-items: center; color: var(--muted); font-size: .875rem; }
+.stat-heading svg { color: var(--accent); }
+.operator-stat > strong { color: var(--text); font-size: 1.82rem; font-weight: 600; line-height: 1.2; letter-spacing: -.06em; font-variant-numeric: tabular-nums; }
+.operator-stat > strong.positive { color: var(--green); }
+.operator-stat small { font-size: .76rem; }
+.operator-grid { display: grid; grid-template-columns: minmax(0, 1.85fr) minmax(0, 1fr); align-items: start; gap: 1rem; }
+.activity-panel { overflow: hidden; }
+.activity-head p { font-size: .8rem; margin-top: .25rem; }
+.period-tabs { display: inline-flex; align-items: center; gap: 2px; padding: 2px; background: var(--inset); border: 1px solid var(--line); border-radius: var(--radius); }
+.period-tabs button { min-height: 30px; padding: .25rem .56rem; color: var(--muted); border: 1px solid transparent; border-radius: 5px; font-size: .8125rem; white-space: nowrap; }
+.period-tabs button[aria-pressed="true"] { color: var(--text); background: var(--surface-raised); border-color: var(--line); }
+.period-tabs button:hover { color: var(--text); }
+.activity-legend { display: flex; flex-wrap: wrap; gap: 1rem; padding: .75rem 1rem 0; color: var(--muted); font-size: .8rem; }
+.activity-legend span { display: flex; align-items: center; gap: .35rem; }
+.activity-legend i { width: 8px; height: 8px; border-radius: 2px; background: var(--chart-passed); }
+.activity-legend span + span i { background: var(--chart-failed); }
+.activity-plot { min-width: 0; min-height: 210px; padding: .25rem .75rem .6rem .5rem; }
+.activity-empty { display: grid; min-height: 211px; place-items: center; }
+.activity-empty .empty { min-height: 0; }
+.project-health-meta { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: .6rem; align-items: center; padding: 1rem; border-bottom: 1px solid var(--line-subtle); }
+.project-health-meta strong, .project-health-meta code { display: block; }
+.project-health-meta strong { font-size: .9rem; }
+.project-health-meta code { color: var(--muted); font-size: .75rem; margin-top: .14rem; }
+.health-icon { display: grid; width: 2.05rem; height: 2.05rem; place-items: center; color: var(--brand-text); background: var(--brand-soft); border-radius: 6px; }
+.coverage-metrics { display: grid; gap: .44rem; padding: .9rem 1rem; }
+.coverage-head, .coverage-foot { display: flex; align-items: center; justify-content: space-between; gap: .5rem; font-size: .875rem; }
+.coverage-head strong, .coverage-foot strong { font-variant-numeric: tabular-nums; }
+.coverage-metrics progress { display: block; height: .45rem; width: 100%; }
+.coverage-metrics small { font-size: .74rem; }
+.coverage-foot { padding: .83rem 1rem; color: var(--muted); border-top: 1px solid var(--line-subtle); }
+.coverage-foot span { display: flex; align-items: center; gap: .46rem; }
+.coverage-foot strong { color: var(--text); }
+.recent-grid > .panel { align-self: stretch; }
+.overview-table table { min-width: 460px; }
+.trace-link { display: inline-flex; align-items: center; gap: .4rem; }
+.finding-symbol { color: var(--amber); }
+.overview-quick-links { display: flex; flex-wrap: wrap; gap: 1.25rem; align-items: center; padding-top: .15rem; }
+.overview-quick-links a { display: flex; align-items: center; gap: .42rem; color: var(--muted); font-size: .875rem; }
+.overview-quick-links a:hover { color: var(--accent); }
+.analytics-detail .panel-head { flex-wrap: wrap; }
+@media (max-width: 71rem) { .operator-grid { grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); } }
+@media (max-width: 58rem) { .operator-grid { grid-template-columns: minmax(0,1fr); } }
+@media (max-width: 39rem) {
+  .operator-stats { grid-template-columns: repeat(2, minmax(0,1fr)); }
+  .operator-stat:nth-child(3) { border-left: 0; }
+  .operator-stat:nth-child(n+3) { border-top: 1px solid var(--line); }
+  .operator-stat { padding: .82rem; }
+}

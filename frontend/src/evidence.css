@@ -1,0 +1,39 @@
+.evidence-toolbar, .evidence-toolbar .actions { flex-wrap: wrap; }
+.evidence-toolbar .actions { max-width: 100%; }
+.evidence-toolbar .search { flex: 1 1 10rem; }
+.evidence-toolbar select { min-height: 2.25rem; text-transform: capitalize; }
+.evidence-table table { min-width: 590px; }
+.evidence-table td { font-size: .86rem; }
+.evidence-table td:first-child { min-width: 10rem; }
+.evidence-table td:first-child small { display: block; margin-top: .23rem; }
+.run-link { display: inline-flex; align-items: center; gap: .5rem; font-weight: 550; }
+.run-summary { overflow: hidden; }
+.run-metrics { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); padding: .8rem 1rem; }
+.run-metrics > div { display: flex; align-items: center; gap: .5rem; min-width: 0; padding: .4rem .7rem; }
+.run-metrics > div + div { border-left: 1px solid var(--line-subtle); }
+.run-metrics > div:nth-child(1) svg { color: var(--green); }
+.run-metrics > div:nth-child(2) svg { color: var(--red); }
+.run-metrics > div:nth-child(3) svg { color: var(--muted); }
+.run-metrics strong { font-variant-numeric: tabular-nums; font-size: .9rem; }
+.run-progress { display: grid; gap: .6rem; padding: 0 1rem 1rem; }
+.run-progress progress { display: block; height: 8px; }
+.run-progress .meta { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .3rem .7rem; }
+.result-row { padding: 0; border-bottom: 1px solid var(--line-subtle); }
+.result-row:last-child { border-bottom: 0; }
+.result-row summary { position: relative; display: flex; align-items: center; justify-content: space-between; gap: .7rem; padding: .7rem 1rem .7rem 2rem; }
+.result-row summary::before { content: ""; position: absolute; inset-inline-start: 1rem; width: 6px; height: 6px; border-right: 1px solid; border-bottom: 1px solid; transform: rotate(-45deg); color: var(--muted); }
+.result-row[open] summary::before { transform: rotate(45deg); }
+.result-row summary code { display: block; margin-top: .18rem; color: var(--muted); font-weight: 400; }
+.result-row summary:hover { background: var(--inset); }
+.result-evidence { padding: .9rem 1rem 1rem; border-top: 1px solid var(--line-subtle); }
+.result-evidence > p { margin-bottom: .85rem; }
+.result-evidence h3, .finding-detail h3 { margin-bottom: .35rem; }
+.finding-detail { display: grid; gap: .6rem; min-width: 0; padding: 1rem; }
+.finding-detail > :is(.code, .two-col) { margin: 0; }
+.finding-detail form { border-top: 1px solid var(--line-subtle); padding-inline: 0; }
+@media (max-width: 38rem) {
+  .run-metrics { padding-inline: .4rem; }
+  .run-metrics > div { padding-inline: .3rem; }
+  .evidence-toolbar .search { min-width: 8rem; }
+  .run-metrics strong { font-size: .78rem; }
+}

@@ -1,0 +1,14 @@
+.git
+.env
+.env.*
+.sentriq
+.venv
+**/.venv
+**/venv
+**/.ruff_cache
+**/__pycache__
+**/.pytest_cache
+**/node_modules
+**/dist
+**/test-results
+**/playwright-report

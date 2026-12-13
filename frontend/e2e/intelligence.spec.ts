@@ -1,0 +1,100 @@
+import { expect, test } from '@playwright/test'
+
+test('generates contract checks, runs a workflow, searches source, and saves project settings', async ({page})=>{
+  test.setTimeout(75_000)
+  const handle = crypto.randomUUID()
+  const session = await page.request.post('/api/v1/auth/register',{data:{
+    email:'studio-'+handle+'@example.com',password:handle+'aA1!',name:'Studio reviewer',
+  }})
+  expect(session.ok()).toBeTruthy()
+  const credentials = await session.json()
+  const headers = {Authorization:'Bearer '+credentials.access_token}
+  async function create(path:string, data:object) {
+    const response = await page.request.post('/api/v1'+path,{headers,data})
+    expect(response.ok(), await response.text()).toBeTruthy()
+    return response.json()
+  }
+  const workspace = await create('/workspaces',{name:'Studio QA'})
+  const project = await create('/projects',{workspace_id:workspace.id,name:'Contract review',base_url:'demo://corrected',environment:'local'})
+  await create('/projects/'+project.id+'/specifications/import',{demo:true})
+  const cases = await create('/tests/generate',{project_id:project.id})
+  const catalog = cases.find((item:{path:string})=>item.path==='/products')
+  expect(catalog).toBeDefined()
+  await create('/tests/'+catalog.id+'/approve',{})
+
+  await page.goto('/generate')
+  await expect(page.getByRole('heading',{name:'Generate tests',exact:true})).toBeVisible()
+  await page.getByLabel('What should SentriQ verify?').fill('Verify the inventory endpoint contract.')
+  await page.getByRole('button',{name:'Generate drafts',exact:true}).click()
+  await expect(page.getByRole('link',{name:/Verify \/inventory/})).toBeVisible()
+  await page.getByRole('button',{name:'Select endpoints',exact:true}).click()
+  await page.getByRole('checkbox',{name:/GET \/products$/}).check()
+  await page.getByRole('button',{name:'Generate drafts',exact:true}).click()
+  await expect(page.getByRole('link',{name:/GET \/products/})).toBeVisible()
+
+  await page.goto('/workflows')
+  await page.getByRole('button',{name:'Add step',exact:true}).click()
+  await expect(page.getByRole('heading',{name:'Step inspector'})).toBeVisible()
+  const node = page.locator('.react-flow__node-contract')
+  const position = () => node.evaluate(element => element.style.transform)
+  const startingPosition = await position()
+  const bounds = (await node.boundingBox())!
+  await page.mouse.move(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(bounds.x + bounds.width / 2 + 80, bounds.y + bounds.height / 2 + 40, {steps: 8})
+  await page.mouse.up()
+  await expect.poll(position).not.toBe(startingPosition)
+  const draggedPosition = await position()
+  await page.getByLabel('Workflow name').fill('Catalog smoke')
+  await page.getByRole('button',{name:'Save workflow',exact:true}).click()
+  await expect(page.getByRole('button',{name:'Run workflow',exact:true})).toBeVisible()
+  await expect.poll(position).toBe(draggedPosition)
+  await page.getByRole('button',{name:'Run workflow',exact:true}).click()
+  await expect(page.locator('.studio-results summary').getByText('passed',{exact:true})).toBeVisible()
+
+  await page.getByRole('button',{name:'Schedules',exact:true}).click()
+  await page.getByRole('button',{name:'New schedule',exact:true}).click()
+  await page.getByRole('dialog').getByLabel('Name',{exact:true}).fill('Review catalog hourly')
+  await page.getByRole('dialog').getByRole('checkbox').check()
+  await page.getByRole('dialog').getByRole('button',{name:'Create schedule',exact:true}).click()
+  await expect(page.getByText('Review catalog hourly',{exact:true})).toBeVisible()
+  await page.getByRole('button',{name:'Remove Review catalog hourly',exact:true}).click()
+  await page.getByRole('dialog').getByRole('button',{name:'Remove schedule',exact:true}).click()
+  await expect(page.getByText('Review catalog hourly',{exact:true})).toHaveCount(0)
+
+  await page.goto('/repository')
+  await page.getByRole('button',{name:'Index files',exact:true}).click()
+  await page.getByRole('dialog',{name:'Index source files'}).getByLabel('Source files',{exact:true}).setInputFiles({
+    name:'catalog.py',
+    mimeType:'text/plain',
+    buffer:Buffer.from('def catalog_inventory():\n    return {"available": 4}\n'),
+  })
+  await page.getByRole('button',{name:'Index selected files',exact:true}).click()
+  await expect(page.getByRole('button',{name:/catalog\.py/})).toBeVisible()
+  await page.getByRole('searchbox',{name:'Search terms',exact:true}).fill('catalog inventory')
+  await page.getByRole('button',{name:'Search index',exact:true}).click()
+  await expect(page.getByText('Lines 1–2',{exact:true})).toBeVisible()
+  await expect(page.locator('.sentriq-code-editor .monaco-editor')).toBeVisible()
+  const fileSearch = page.waitForRequest(request => request.url().endsWith('/repositories/search'))
+  await page.getByRole('button',{name:/catalog\.py/}).click()
+  expect((await fileSearch).postDataJSON().path).toBe('catalog.py')
+  await expect(page.getByText('Lines 1–2',{exact:true})).toBeVisible()
+
+  await page.goto('/assistant')
+  await page.getByRole('button',{name:'Summarize the API',exact:true}).click()
+  await page.getByRole('button',{name:'Send',exact:true}).click()
+  await expect(page.getByRole('log').getByText(/This project has 9 imported endpoints/)).toBeVisible()
+  await expect(page.getByRole('heading',{name:'Agent activity',exact:true})).toBeVisible()
+
+  await page.goto('/integrations')
+  await expect(page.getByRole('heading',{name:'Integrations',exact:true})).toBeVisible()
+  await expect(page.getByText('Contract mode',{exact:true})).toBeVisible()
+  await page.goto('/settings?section=environment')
+  await expect(page.getByRole('heading',{name:'Project environment',exact:true})).toBeVisible()
+  await expect(page.getByText('demo://corrected',{exact:true})).toBeVisible()
+  await page.getByLabel('Variable name').fill('STUDIO_CATALOG_KEY')
+  await page.getByLabel('Value',{exact:true}).fill('catalog-demo')
+  await page.getByLabel('Store as secret').uncheck()
+  await page.getByRole('button',{name:'Save variable',exact:true}).click()
+  await expect(page.getByText('STUDIO_CATALOG_KEY',{exact:true})).toBeVisible()
+})
