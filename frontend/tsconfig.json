@@ -17,6 +17,8 @@
   },
   "include": [
     "src",
-    "tests"
+    "tests",
+    "vite.config.ts",
+    "dev-backend.ts"
   ]
 }

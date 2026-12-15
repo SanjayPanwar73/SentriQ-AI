@@ -22,6 +22,8 @@ python scripts/local.py
 
 On macOS or Linux use `source .venv/bin/activate` and `npm`. Open **http://127.0.0.1:8000**. The API reference is at **http://127.0.0.1:8000/docs**. The local launcher starts a loopback demo service and a scheduler. With `DATABASE_URL` blank it uses SQLite. With `REDIS_URL` blank it uses the built-in execution worker. A Redis broker URL requires a separate Celery worker.
 
+For development with frontend hot reload, run `npm.cmd --prefix frontend run dev` from the project root (`npm` on macOS or Linux). Vite starts the local API, demo, and scheduler when port 8000 is free and waits for the API to become healthy before serving the frontend at **http://127.0.0.1:5173**. If a healthy SentriQ API is already running, Vite reuses that instance. A remote `DATABASE_URL` must be reachable during startup. Keep the dev terminal open while using the app.
+
 For Docker with PostgreSQL, pgvector, Redis and a Celery worker:
 
 ```sh
