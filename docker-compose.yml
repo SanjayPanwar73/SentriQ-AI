@@ -5,9 +5,9 @@ x-app: &app
     context: .
     dockerfile: backend/Dockerfile
   image: sentriq-local
-  env_file: .env
+  env_file: ${SENTRIQ_ENV_FILE:-.env}
   environment:
-    DATABASE_URL: postgresql+psycopg2://sentriq:${POSTGRES_PASSWORD:?Run python scripts/setup.py first}@db:5432/sentriq
+    DATABASE_URL: postgresql+psycopg2://sentriq:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in the active Compose environment file}@db:5432/sentriq
     REDIS_URL: redis://redis:6379/0
     SENTRIQ_DEMO_ORIGIN: http://demo:8010
   volumes:
@@ -18,10 +18,10 @@ services:
     image: pgvector/pgvector:pg17
     environment:
       POSTGRES_USER: sentriq
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Run python scripts/setup.py first}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in the active Compose environment file}
       POSTGRES_DB: sentriq
     healthcheck:
-      test: [CMD-SHELL, pg_isready -U sentriq -d sentriq]
+      test: [CMD, pg_isready, -h, 127.0.0.1, -U, sentriq, -d, sentriq]
       interval: 3s
       timeout: 4s
       retries: 25

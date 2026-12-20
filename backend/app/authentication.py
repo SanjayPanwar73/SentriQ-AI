@@ -6,11 +6,12 @@ from datetime import timedelta, timezone
 from functools import lru_cache
 from typing import Annotated, Literal
 
+import jwt
 from argon2 import PasswordHasher
 from argon2.exceptions import VerificationError
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, Response
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from jose import JWTError, jwt
+from jwt import InvalidTokenError
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, StrictBool, StringConstraints
 from sqlalchemy import delete, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
@@ -123,12 +124,12 @@ def session_claims(credential: HTTPAuthorizationCredentials | None):
     try:
         claims = jwt.decode(
             credential.credentials, key(), algorithms=["HS256"], issuer="SentriQ", audience="sentriq-api",
-            options={"require_exp": True, "require_iat": True, "require_sub": True},
+            options={"require": ["exp", "iat", "sub"]},
         )
         if claims.get("kind") != "access" or not isinstance(claims.get("sid"), str):
             raise unauthorized()
         return claims
-    except JWTError:
+    except InvalidTokenError:
         raise unauthorized() from None
 
 

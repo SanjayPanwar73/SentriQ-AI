@@ -1,11 +1,15 @@
 from email import message_from_bytes
+import secrets
+import time
 
+import jwt
 import pytest
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
+from fastapi.security import HTTPAuthorizationCredentials
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import sessionmaker
 
-from backend.app import config, identity
+from backend.app import authentication, config, identity
 from backend.app.authentication import COOKIE, deliver_reset
 from backend.app.db import Base, build_engine, get_db
 
@@ -36,6 +40,28 @@ def register(client, email):
     assert result.status_code == 201, result.text
     user = result.json()
     return {"Authorization": "Bearer " + user["access_token"]}, user["user"]["id"]
+
+
+def test_access_token_claims(monkeypatch):
+    secret = secrets.token_urlsafe(48)
+    monkeypatch.setattr(authentication, "key", lambda: secret)
+    now = int(time.time())
+    claims = {"iss": "SentriQ", "aud": "sentriq-api", "sub": "user", "sid": "session",
+              "kind": "access", "iat": now, "exp": now + 900}
+
+    def validate(payload):
+        token = jwt.encode(payload, secret, algorithm="HS256")
+        return authentication.session_claims(HTTPAuthorizationCredentials(scheme="Bearer", credentials=token))
+
+    assert validate(claims) == claims
+    for required in ("exp", "iat", "sub", "iss", "aud", "sid", "kind"):
+        with pytest.raises(HTTPException) as error:
+            validate({k: v for k, v in claims.items() if k != required})
+        assert error.value.status_code == 401
+    for invalid in ({"exp": now - 1}, {"iss": "other"}, {"aud": "other"}, {"kind": "refresh"}):
+        with pytest.raises(HTTPException) as error:
+            validate({**claims, **invalid})
+        assert error.value.status_code == 401
 
 
 def test_registration_login_profile_and_logout(service):

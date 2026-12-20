@@ -9,7 +9,7 @@ permissions:
 
 jobs:
   verify:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
@@ -51,6 +51,9 @@ jobs:
   containers:
     runs-on: ubuntu-latest
     timeout-minutes: 25
+    env:
+      SENTRIQ_ENV_FILE: .sentriq/ci.env
+      COMPOSE_PROJECT_NAME: sentriq-ci-${{ github.run_id }}-${{ github.run_attempt }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -59,13 +62,21 @@ jobs:
         with:
           python-version: '3.13'
       - run: python -m pip install httpx==0.28.1
-      - run: python scripts/setup.py
-      - run: docker compose up --build --wait
-      - run: python scripts/evaluate.py --assert-baseline
-      - if: always()
-        run: docker compose logs --tail=100
-      - if: always()
-        run: docker compose down --volumes
+      - name: Generate isolated CI credentials
+        run: python scripts/setup.py --output "$SENTRIQ_ENV_FILE"
+      - name: Validate Compose configuration
+        id: compose_config
+        run: docker compose --env-file "$SENTRIQ_ENV_FILE" config --quiet
+      - name: Start the Compose stack
+        run: docker compose --env-file "$SENTRIQ_ENV_FILE" up --build --wait --wait-timeout 120
+      - name: Verify the Fieldwork baseline
+        run: python scripts/evaluate.py --assert-baseline
+      - name: Collect container logs
+        if: ${{ failure() && steps.compose_config.outcome == 'success' }}
+        run: docker compose --env-file "$SENTRIQ_ENV_FILE" logs --no-color --tail=100
+      - name: Remove the CI stack and volumes
+        if: ${{ always() && steps.compose_config.outcome == 'success' }}
+        run: docker compose --env-file "$SENTRIQ_ENV_FILE" down --volumes --remove-orphans
   dependencies:
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -77,9 +88,13 @@ jobs:
         with:
           python-version: '3.13'
       - uses: actions/setup-node@v4
+        id: node
         with:
           node-version: '24'
       - run: python -m pip install pip-audit
-      - run: python -m pip_audit -r backend/requirements.txt
-      - run: npm audit --audit-level=high
+      - name: Audit Python requirements
+        run: python -m pip_audit -r backend/requirements.txt
+      - name: Audit the npm lockfile
+        if: ${{ !cancelled() && steps.node.outcome == 'success' }}
+        run: npm audit --audit-level=high
         working-directory: frontend

@@ -4,6 +4,8 @@
 
 Run `python scripts/setup.py` followed by `docker compose up --build --wait`. The migration service upgrades the database before the API starts. The API serves the built frontend on loopback. PostgreSQL and Redis run on the Compose network. The worker and scheduler share runtime configuration and the migration state.
 
+Setup preserves an existing `.env`. To use a separate generated configuration for Compose, run `python scripts/setup.py --output .sentriq/compose.env`, set `SENTRIQ_ENV_FILE` to `.sentriq/compose.env`, and pass `--env-file .sentriq/compose.env` to every Compose invocation. The container check uses this same approach with a job-specific Compose project and fresh credentials.
+
 For a hosted installation, build `backend/Dockerfile` from the repository root, use a TLS reverse proxy, and configure a managed PostgreSQL database with pgvector and a private Redis broker. Run `python -m alembic upgrade head` during deployment, and start a persistent worker and one schedule poller. Set `APP_ENV=production`, `FRONTEND_URL`, `JWT_SECRET_KEY`, `ENCRYPTION_KEY`, `DATABASE_URL`, and `REDIS_URL` in the hosting environment. Configure a TLS-enabled SMTP account for recovery email.
 
 To register an API the deployment operator controls, set `SENTRIQ_TARGETS` to a JSON map from an exact HTTPS origin to its public IPv4 address. Enter that origin as the project target. Keep the mapping current if the service changes addresses.
