@@ -16,3 +16,11 @@ dist/
 playwright-report/
 test-results/
 *.log
+
+# Internal development documents
+/IMPLEMENTATION_PLAN.md
+/PROGRESS.md
+/SentriQ - Master Development Prompt.txt
+
+# Temporary Microsoft Office files
+~$*
