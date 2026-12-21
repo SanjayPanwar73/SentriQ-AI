@@ -2,6 +2,9 @@
 .env
 .env.*
 .sentriq
+**/client_secret*.json
+**/gmail-client.json
+**/gmail.env
 .venv
 **/.venv
 **/venv

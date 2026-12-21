@@ -34,7 +34,8 @@ Use [compose.production.yml](../compose.production.yml) as a standalone file on 
 | `FRONTEND_URL` | Exact public HTTPS origin with no path. The UI and API share this origin. |
 | `DATABASE_URL` | PostgreSQL connection string from the host. Use its TLS and certificate settings. |
 | `REDIS_URL` | Private broker address. Use `rediss://` for TLS. Production verifies the certificate and hostname. |
-| `SMTP_HOST`, `SMTP_PORT`, `SMTP_FROM` | Recovery email relay, TLS port and verified sender. Supply `SMTP_USERNAME` and `SMTP_PASSWORD` when the relay requires authentication. |
+| `MAIL_PROVIDER`, `SMTP_FROM` | Choose `smtp` or [`gmail_api`](#gmail-on-render-free). Specify the verified sender for either option. |
+| `SMTP_HOST`, `SMTP_PORT` | SMTP only. Set the relay and TLS port. Supply `SMTP_USERNAME` and `SMTP_PASSWORD` when the relay requires authentication. |
 | `LLM_PROVIDER`, `LLM_MODEL` | Optional. For Groq use `openai-compatible`, the enabled model, `OPENAI_BASE_URL=https://api.groq.com/openai/v1` and a server-only `OPENAI_API_KEY`. |
 | `FORWARDED_ALLOW_IPS` | Only trusted proxy IPs. The proxy must preserve the public Host and replace client-supplied forwarding headers with the original protocol and client IP. |
 | `SENTRIQ_HOST_PORT` | Loopback port used by the TLS proxy. Defaults to 8000. |
@@ -52,6 +53,24 @@ Check `/api/v1/health` through the HTTPS origin. Confirm `/api/v1/capabilities` 
 To register an API the deployment operator controls, set `SENTRIQ_TARGETS` to a JSON map from an exact HTTPS origin to its public IPv4 address. Enter that origin as the project target. Keep the mapping current if the service changes addresses.
 
 Render can host the FastAPI Docker service and a separate persistent background worker. Neon supports managed PostgreSQL connections and requires selecting the applicable connection string. A Vercel frontend deployment can build the Vite app if you configure same-origin rewrites for `/api/:path*`, documentation routes and SPA fallback. Keeping the frontend and API under one origin also supports secure refresh cookies. [Render FastAPI](https://render.com/docs/deploy-fastapi), [Neon connections](https://neon.com/docs/connect/connect-from-any-app), [Vercel Vite](https://vercel.com/docs/frameworks/frontend/vite).
+
+## Gmail on Render Free
+
+[Render Free restricts SMTP ports](https://render.com/docs/free). SentriQ can send reset codes and scheduled alerts over HTTPS through the [Gmail API](https://developers.google.com/workspace/gmail/api/guides/sending). Only the sending mailbox owner grants access. Users requesting a password reset do not have to connect their Google accounts.
+
+1. In a dedicated [Google Cloud project](https://console.cloud.google.com/), [enable Gmail API](https://console.cloud.google.com/apis/library/gmail.googleapis.com). Set up [Google Auth Platform](https://developers.google.com/workspace/guides/configure-oauth-consent), add the `https://www.googleapis.com/auth/gmail.send` scope and add your sending account as a test user for External testing.
+2. Under [Clients](https://console.cloud.google.com/auth/clients), create a **Desktop app** OAuth client. Download its JSON to `.sentriq/gmail-client.json` on your own computer. Keep both the client and the generated credentials private.
+3. From the project root, run the commands below in the activated virtual environment. The helper uses the local `SMTP_FROM` as the sender. Add `--sender your-address@gmail.com` if necessary. Verify the selected account in the browser and approve only the Gmail send permission.
+
+```cmd
+python -m pip install -r backend/requirements.txt -r backend/requirements-dev.txt
+python scripts/setup_gmail.py
+```
+
+4. The helper writes `.sentriq/gmail.env` without changing the local `.env`. Copy the five values into [Render environment variables](https://render.com/docs/configure-environment-variables) on the service running this revision. When entering values individually, omit the surrounding double quotes. Set `MAIL_PROVIDER=gmail_api`, `SMTP_FROM`, `GMAIL_CLIENT_ID`, `GMAIL_CLIENT_SECRET` and `GMAIL_REFRESH_TOKEN`. Remove unused SMTP credentials from that service. Save and redeploy. Give the same five variables to the scheduler if you use run alerts.
+5. Use **Forgot password** for a registered staging account. Confirm receipt, use the single-use code within 30 minutes, then sign in with the changed password. The generic response to a reset request only confirms acceptance. If delivery fails, check backend logs for the OAuth refresh or message submission stage. SentriQ never switches a failed Gmail API request to SMTP or a local file.
+
+**Token lifetime.** [Google expires External testing refresh tokens after seven days](https://developers.google.com/identity/protocols/oauth2#expiration) with this scope. For ongoing use, complete Google's applicable publishing and verification steps, then authorize again. Before repeating setup, move any previous `.sentriq/gmail.env` to secure storage and replace the secrets on the service. A Gmail app password only works with SMTP.
 
 ## Staging CI
 

@@ -1,5 +1,4 @@
 import hashlib
-import os
 import secrets
 import time
 from datetime import timedelta, timezone
@@ -260,9 +259,9 @@ def deliver_reset(address: str, token: str) -> None:
 @router.post("/auth/forgot-password", status_code=202)
 def forgot_password(data: ResetRequest, request: Request, tasks: BackgroundTasks, db: Db):
     limit(db, request, "reset", 10)
-    smtp_configured = bool(os.getenv("SMTP_HOST", "").strip())
-    if config.PRODUCTION and not smtp_configured:
-        raise HTTPException(503, "Password recovery needs SMTP configuration")
+    provider = config.mail_provider()
+    if not provider:
+        raise HTTPException(503, "Password recovery needs email configuration")
     user = db.scalar(select(User).where(User.email == str(data.email).casefold()))
     if user:
         raw = secrets.token_urlsafe(32)
@@ -270,7 +269,7 @@ def forgot_password(data: ResetRequest, request: Request, tasks: BackgroundTasks
         db.add(PasswordReset(digest=digest(raw), user_id=user.id, expires_at=utcnow() + timedelta(minutes=30)))
         db.commit()
         tasks.add_task(deliver_reset, user.email, raw)
-    instruction = ("check your inbox and spam folder for the reset code" if smtp_configured
+    instruction = ("check your inbox and spam folder for the reset code" if provider != "outbox"
                    else "check the local development outbox at .sentriq/outbox")
     return {"message": f"If this email belongs to a SentriQ account, {instruction}."}
 

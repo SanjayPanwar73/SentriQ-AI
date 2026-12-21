@@ -12,4 +12,4 @@ Create an account and workspace, then create a project with its environment and 
 
 Press Ctrl+K or Cmd+K to search pages and records in the active project. The notification center shows recent runs and findings, and stores read status in your browser.
 
-In **Settings → Profile**, enable **Email me about failed test runs and new bug reports** and save your profile. SentriQ sends subscribed workspace members a summary of a failed run and any new bug reports from that run. The local launcher starts the scheduler that delivers these alerts. In development with SMTP unconfigured, the messages appear in `.sentriq/outbox`.
+In **Settings → Profile**, enable **Email me about failed test runs and new bug reports** and save your profile. SentriQ sends subscribed workspace members a summary of a failed run and any new bug reports from that run. The local launcher starts the scheduler that delivers these alerts. In development with neither SMTP nor the [Gmail API](DEPLOYMENT.md#gmail-on-render-free) configured, the messages appear in `.sentriq/outbox`.

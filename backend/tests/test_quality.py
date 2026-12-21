@@ -196,6 +196,7 @@ paths:
 
 
 def test_failed_run_emails_subscribed_workspace_members_once(service, demo_server, monkeypatch):
+    monkeypatch.delenv("MAIL_PROVIDER", raising=False)
     monkeypatch.delenv("SMTP_HOST", raising=False)
     monkeypatch.setenv("SMTP_FROM", "SentriQ <noreply@example.com>")
     auth = authenticate(service, "alert-owner@example.com")

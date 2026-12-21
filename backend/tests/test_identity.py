@@ -1,7 +1,12 @@
+import base64
 from email import message_from_bytes
+from email.policy import default
+import json
 import secrets
 import time
+from urllib.parse import parse_qs
 
+import httpx
 import jwt
 import pytest
 from fastapi import FastAPI, HTTPException
@@ -9,7 +14,7 @@ from fastapi.security import HTTPAuthorizationCredentials
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import sessionmaker
 
-from backend.app import authentication, config, identity
+from backend.app import authentication, config, identity, mail
 from backend.app.authentication import COOKIE, deliver_reset
 from backend.app.db import Base, build_engine, get_db
 
@@ -18,6 +23,7 @@ from backend.app.db import Base, build_engine, get_db
 def service(tmp_path, monkeypatch):
     monkeypatch.setattr(config, "STATE_DIR", tmp_path)
     monkeypatch.setattr(config, "PRODUCTION", False)
+    monkeypatch.delenv("MAIL_PROVIDER", raising=False)
     monkeypatch.delenv("SMTP_HOST", raising=False)
     engine = build_engine("sqlite://")
     Base.metadata.create_all(engine)
@@ -127,6 +133,7 @@ def test_cookie_origin_and_password_reset(service, tmp_path):
 
 @pytest.mark.parametrize("port", [587, 465])
 def test_reset_mail_uses_gmail_tls_and_app_password(monkeypatch, port):
+    monkeypatch.delenv("MAIL_PROVIDER", raising=False)
     calls = []
 
     class Connection:
@@ -159,6 +166,94 @@ def test_reset_mail_uses_gmail_tls_and_app_password(monkeypatch, port):
         monkeypatch.setenv(key, value)
     deliver_reset("recipient@example.com", "fixture-reset-code")
     assert calls == (["STARTTLS", "login", "send"] if port == 587 else ["login", "send"])
+
+
+@pytest.fixture
+def gmail_api(monkeypatch):
+    for key, value in {
+        "MAIL_PROVIDER": "gmail_api", "SMTP_FROM": "SentriQ <sender@example.com>",
+        "GMAIL_CLIENT_ID": "test-client", "GMAIL_CLIENT_SECRET": "test-secret",
+        "GMAIL_REFRESH_TOKEN": "test-refresh",
+    }.items():
+        monkeypatch.setenv(key, value)
+    monkeypatch.delenv("SMTP_HOST", raising=False)
+    monkeypatch.setattr(mail.smtplib, "SMTP", lambda *a, **kw: pytest.fail("Unexpected SMTP"))
+    monkeypatch.setattr(mail.smtplib, "SMTP_SSL", lambda *a, **kw: pytest.fail("Unexpected SMTP SSL"))
+    client = httpx.Client
+
+    def intercept(reply):
+        monkeypatch.setattr(httpx, "Client", lambda **kw: client(transport=httpx.MockTransport(reply), **kw))
+
+    return intercept
+
+
+def test_reset_with_gmail_api(service, gmail_api, monkeypatch):
+    payload = {"email": "recovery@example.com"}
+    register(service, payload["email"])
+    monkeypatch.setattr(config, "PRODUCTION", True)
+    messages = []
+
+    def reply(request):
+        assert request.method == "POST"
+        if str(request.url) == "https://oauth2.googleapis.com/token":
+            assert parse_qs(request.content.decode()) == {
+                "grant_type": ["refresh_token"], "client_id": ["test-client"],
+                "client_secret": ["test-secret"], "refresh_token": ["test-refresh"],
+            }
+            return httpx.Response(200, json={"access_token": "test-access"})
+        assert str(request.url) == "https://gmail.googleapis.com/gmail/v1/users/me/messages/send"
+        assert request.headers["authorization"] == "Bearer test-access"
+        raw = base64.urlsafe_b64decode(json.loads(request.content)["raw"])
+        messages.append(message_from_bytes(raw, policy=default))
+        return httpx.Response(200, json={"id": "test-message"})
+
+    gmail_api(reply)
+    result = service.post("auth/forgot-password", json=payload)
+    assert result.status_code == 202 and "inbox" in result.json()["message"]
+    assert result.json() == service.post("auth/forgot-password", json={"email": "unknown@example.com"}).json()
+    [message] = messages
+    assert message["From"] == "SentriQ <sender@example.com>"
+    assert message["To"] == payload["email"] and message["Subject"] == "Reset your SentriQ password"
+    code = message.get_content().strip().splitlines()[-1]
+    assert code not in result.text
+    change = {"token": code, "password": "Changed-password2"}
+    assert service.post("auth/reset-password", json=change).status_code == 204
+    assert service.post("auth/reset-password", json=change).status_code == 400
+
+
+@pytest.mark.parametrize("failure", ["refresh", "redirect", "send", "timeout", "malformed"])
+def test_gmail_failure_is_private_and_never_falls_back(gmail_api, monkeypatch, caplog, failure):
+    monkeypatch.setenv("SMTP_HOST", "smtp.gmail.com")
+    calls = []
+
+    def reply(request):
+        calls.append(request.url.host)
+        if request.url.host == "oauth2.googleapis.com":
+            if failure == "refresh":
+                return httpx.Response(400, json={"error": "test-refresh"})
+            if failure == "redirect":
+                return httpx.Response(307, headers={"Location": "https://unexpected.example.org"})
+            return httpx.Response(200, json={"access_token": "test-access"})
+        if failure == "timeout":
+            raise httpx.ReadTimeout("test-access")
+        if failure == "malformed":
+            return httpx.Response(200, text="test-code")
+        return httpx.Response(403, json={"error": "test-code"})
+
+    gmail_api(reply)
+    assert not mail.send_email("recipient@example.com", "Recovery", "test-code", purpose="Password reset")
+    assert calls == (["oauth2.googleapis.com"] if failure in {"refresh", "redirect"}
+                     else ["oauth2.googleapis.com", "gmail.googleapis.com"])
+    assert "Gmail API failed" in caplog.text
+    for value in ("test-secret", "test-refresh", "test-access", "test-code", "recipient@example.com"):
+        assert value not in caplog.text
+
+
+def test_incomplete_gmail_config_cannot_fall_back_to_dev_outbox(service, gmail_api, monkeypatch):
+    monkeypatch.delenv("GMAIL_REFRESH_TOKEN")
+    with pytest.raises(RuntimeError, match="MAIL_PROVIDER"):
+        config.validate_settings()
+    assert service.post("auth/forgot-password", json={"email": "unknown@example.com"}).status_code == 503
 
 
 def test_cross_workspace_permissions_roles_and_invitation(service):

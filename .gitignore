@@ -2,6 +2,9 @@
 .env.*
 !.env.example
 .sentriq/
+client_secret*.json
+gmail-client.json
+gmail.env
 .venv/
 venv/
 __pycache__/

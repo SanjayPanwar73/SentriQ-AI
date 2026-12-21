@@ -114,9 +114,25 @@ def _https_url(value: str, name: str, *, origin_only=False) -> None:
     raise RuntimeError(f"{name} must be an HTTPS {'origin' if origin_only else 'URL'} without credentials")
 
 
+def mail_provider() -> str | None:
+    """Choose one delivery method. Never silently fall back from Gmail to SMTP or disk."""
+    selected = os.getenv("MAIL_PROVIDER", "").strip().lower()
+    if selected == "gmail_api":
+        required = ("SMTP_FROM", "GMAIL_CLIENT_ID", "GMAIL_CLIENT_SECRET", "GMAIL_REFRESH_TOKEN")
+        return selected if all(os.getenv(name, "").strip() for name in required) else None
+    if selected in ("", "smtp"):
+        if os.getenv("SMTP_HOST", "").strip():
+            return "smtp"
+        if not PRODUCTION and not selected:
+            return "outbox"
+    return None
+
+
 def validate_settings() -> None:
     signing_key()
     encryption_cipher()
+    if os.getenv("MAIL_PROVIDER", "").strip() and not mail_provider():
+        raise RuntimeError("Unknown MAIL_PROVIDER or missing credentials for the selected mail provider")
     if PRODUCTION:
         _https_url(FRONTEND_URL, "FRONTEND_URL", origin_only=True)
         if not os.getenv("DATABASE_URL", "").strip():

@@ -1,2 +1,3 @@
 ruff>=0.12,<1
 pytest-cov>=6,<8
+google-auth-oauthlib>=1.2.2,<2
