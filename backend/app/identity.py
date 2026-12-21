@@ -11,6 +11,7 @@ from sqlalchemy import delete, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from . import config
 from .accounts import AuditLog, Invitation, Member, Project, User, Workspace
 from .authentication import Actor, Db, Input, Name, audit, digest
 from .authentication import current_user as current_user
@@ -51,6 +52,8 @@ class RoleInput(Input):
 
 def validate_base_url(value: str):
     if value in {"demo://faulty", "demo://corrected"}:
+        if config.PRODUCTION:
+            raise ValueError("Enter an API base URL. Bundled demo targets are for local workspaces only.")
         return value
     try:
         parsed = urlsplit(value)
@@ -71,7 +74,7 @@ class ProjectCreate(Input):
     workspace_id: str
     name: Name
     description: str = Field(default="", max_length=4000)
-    base_url: BaseURL = "demo://faulty"
+    base_url: BaseURL = Field(default="demo://faulty", validate_default=True)
     environment: Environment = "local"
 
 

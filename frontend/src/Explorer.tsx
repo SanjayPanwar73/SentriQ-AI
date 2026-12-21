@@ -6,7 +6,7 @@ import {
 } from 'lucide-react'
 import { api, date, json, requestExamples, scoped, type Endpoint, type Exchange, type Project } from './api'
 import CodeEditor from './RequestCodeEditor'
-import { Empty, Feedback, Modal, State, Tag, Title, useData, useProjectWrite, useTask } from './ui'
+import { Empty, Feedback, Modal, State, Tag, Title, useData, useProjectWrite, useTask, useWorkspaceDemo } from './ui'
 import './requests.css'
 
 type Specification = {
@@ -247,6 +247,7 @@ function EndpointDetails({ endpoint, busy, onGenerate }: { endpoint: Endpoint; b
 }
 
 function ImportSpecification({ project, onClose, onImported }: { project: Project; onClose: () => void; onImported: () => void }) {
+  const workspaceDemo = useWorkspaceDemo()
   const [format, setFormat] = useState('openapi')
   const [content, setContent] = useState('')
   const [fileName, setFileName] = useState('')
@@ -282,7 +283,7 @@ function ImportSpecification({ project, onClose, onImported }: { project: Projec
       </div>
       <Feedback {...task}/>
       <div className="actions end">
-        {project.base_url.startsWith('demo://') && <button type="button" className="secondary" disabled={task.busy}
+        {workspaceDemo && project.base_url.startsWith('demo://') && <button type="button" className="secondary" disabled={task.busy}
           onClick={() => void task.go(() => submit(true))}>Import demo contract</button>}
         <button className="primary" disabled={task.busy || !content.trim()}><FileUp size={15}/>Import file</button>
       </div>

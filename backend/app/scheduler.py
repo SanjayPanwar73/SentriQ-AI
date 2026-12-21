@@ -4,9 +4,11 @@ import time
 
 from . import main  # noqa: F401 -- register all mapped tables
 from .automation import tick
+from .config import validate_settings
 from .run_alerts import deliver_run_alerts
 
 if __name__ == "__main__":
+    validate_settings()
     while True:
         try:
             tick()

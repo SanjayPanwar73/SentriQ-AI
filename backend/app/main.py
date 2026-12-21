@@ -3,6 +3,7 @@
 import logging
 from contextlib import asynccontextmanager
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
@@ -10,9 +11,11 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from sqlalchemy import text
 from starlette.concurrency import run_in_threadpool
+from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from . import config, identity, intelligence, quality, variables
 from .db import create_dev_schema, engine
+from .preview import compare_storefronts
 
 logger = logging.getLogger("sentriq")
 MAX_BODY = 2 * 1024 * 1024
@@ -24,11 +27,17 @@ async def lifespan(_app):
     config.validate_settings()
     if not config.PRODUCTION:
         await run_in_threadpool(create_dev_schema)
+    # The bundled contract is immutable for the lifetime of the process.
+    _app.state.preview = await compare_storefronts()
     yield
 
 
 app = FastAPI(title="SentriQ", version="1.0.0", lifespan=lifespan,
               description="Workspace-scoped API contract testing and evidence-based regression analysis.")
+if config.PRODUCTION:
+    app.add_middleware(TrustedHostMiddleware, allowed_hosts=[
+        urlsplit(config.FRONTEND_URL).hostname, "localhost", "127.0.0.1",
+    ], www_redirect=False)
 app.add_middleware(CORSMiddleware, allow_origins=[config.FRONTEND_URL.rstrip("/")], allow_credentials=True,
                    allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
                    allow_headers=["Authorization", "Content-Type", "Accept", "Last-Event-ID"])
@@ -96,6 +105,16 @@ async def validation_error(_request: Request, error: RequestValidationError):
     # headers and invitation tokens must never be echoed in a validation error.
     return JSONResponse({"detail": [{"loc": item["loc"], "msg": item["msg"], "type": item["type"]}
                                     for item in error.errors()]}, status_code=422)
+
+
+@app.get("/api/v1/capabilities", tags=["Service"])
+def capabilities():
+    return {"workspace_demo": not config.PRODUCTION}
+
+
+@app.get("/api/v1/demo/preview", tags=["Service"])
+def demo_preview(request: Request):
+    return request.app.state.preview
 
 
 @app.get("/health", include_in_schema=False)

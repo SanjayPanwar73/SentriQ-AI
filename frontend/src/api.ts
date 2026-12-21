@@ -18,12 +18,18 @@ let renewal: Promise<Identity> | null = null
 export function useIdentity(data: Identity) { token = data.access_token; return data.user }
 export function clearIdentity() { token = '' }
 const noRefresh = new Set(['/auth/login','/auth/register','/auth/refresh','/auth/logout','/auth/forgot-password','/auth/reset-password'])
+const publicDemoRoutes = new Set(['/capabilities', '/demo/preview'])
 
 async function http<T>(path: string, method: string, body?: unknown): Promise<T> {
   const headers = new Headers({ Accept: 'application/json' })
-  if (token) headers.set('Authorization', 'Bearer ' + token)
+  const anonymous = publicDemoRoutes.has(path)
+  if (token && !anonymous) headers.set('Authorization', 'Bearer ' + token)
   if (body !== undefined) headers.set('Content-Type', 'application/json')
-  const response = await fetch('/api/v1' + path, { method, headers, credentials: 'same-origin', body: body === undefined ? undefined : JSON.stringify(body) })
+  const response = await fetch('/api/v1' + path, {
+    method, headers, body: body === undefined ? undefined : JSON.stringify(body),
+    credentials: anonymous ? 'omit' : 'same-origin',
+    signal: anonymous ? AbortSignal.timeout(15000) : undefined,
+  })
   if (!response.ok) {
     const payload = await response.json().catch(() => ({}))
     const detail = payload.detail ?? payload.message ?? payload.error
@@ -39,7 +45,7 @@ export async function restore() {
 export async function api<T>(path: string, method = 'GET', body?: unknown): Promise<T> {
   try { return await http<T>(path, method, body) }
   catch (error) {
-    if (!noRefresh.has(path) && error instanceof Error && 'status' in error && error.status === 401) {
+    if (!publicDemoRoutes.has(path) && !noRefresh.has(path) && error instanceof Error && 'status' in error && error.status === 401) {
       try { await restore() }
       catch { clearIdentity(); window.dispatchEvent(new Event('sentriq:logout')); throw error }
       return http<T>(path, method, body)

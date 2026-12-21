@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { Copy, KeyRound, Laptop, LogOut, Server, ShieldCheck, Trash2, UserRound, Users } from 'lucide-react'
 import { api, date, pretty, type Project, type User, type Workspace } from './api'
-import { Feedback, Modal, State, Tag, Title, useData, useTask } from './ui'
+import { Feedback, Modal, State, Tag, Title, useData, useTask, useWorkspaceDemo } from './ui'
 import { StudioEmpty, StudioPanel } from './Studio'
 
 type Props = {
@@ -163,6 +163,7 @@ function Team({workspace,onWorkspaceUpdated}: {workspace:Workspace;onWorkspaceUp
 }
 
 function Environment({project,workspace,editProject,onUpdated}: {project:Project;workspace:Workspace;editProject:()=>void;onUpdated:()=>void}) {
+  const workspaceDemo=useWorkspaceDemo()
   const path='/projects/'+project.id
   const data=useData(()=>api<Variable[]>(path+'/variables'),[path,project.environment,project.base_url])
   const [name,setName]=useState('')
@@ -178,7 +179,7 @@ function Environment({project,workspace,editProject,onUpdated}: {project:Project
         <Feedback {...task}/>
         <div className="actions">
           {canEdit&&<button className="secondary" onClick={editProject}>Edit project</button>}
-          {canEdit&&project.base_url.startsWith('demo://')&&<button className="primary" disabled={task.busy} onClick={()=>void task.go(async()=>{
+          {canEdit&&workspaceDemo&&project.base_url.startsWith('demo://')&&<button className="primary" disabled={task.busy} onClick={()=>void task.go(async()=>{
             const base_url=project.base_url==='demo://corrected'?'demo://faulty':'demo://corrected'
             await api(path,'PATCH',{base_url})
             onUpdated()

@@ -1,9 +1,11 @@
 from celery import Celery
 
-from .config import redis_broker_url
+from .config import PRODUCTION, redis_broker_url, validate_settings
 from .db import SessionLocal
 from .quality_engine import work
 
+if PRODUCTION:
+    validate_settings()
 broker = redis_broker_url()
 if broker is None:
     raise RuntimeError("Set REDIS_URL to a Redis broker URL before starting the Celery worker.")

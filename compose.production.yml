@@ -1,0 +1,76 @@
+# Standalone deployment behind a TLS proxy, using external PostgreSQL and Redis.
+name: sentriq-production
+
+x-image: &image
+  build:
+    context: .
+    dockerfile: backend/Dockerfile
+  image: sentriq-production:local
+  pull_policy: never
+
+x-runtime: &runtime
+  APP_ENV: production
+  FRONTEND_URL: ${FRONTEND_URL:?Set the public HTTPS origin}
+  DATABASE_URL: ${DATABASE_URL:?Set a PostgreSQL URL}
+  REDIS_URL: ${REDIS_URL:?Set a private Redis URL}
+  JWT_SECRET_KEY: ${JWT_SECRET_KEY:?Set a unique signing key}
+  ENCRYPTION_KEY: ${ENCRYPTION_KEY:?Set a persistent Fernet key}
+  SENTRIQ_TARGETS: ${SENTRIQ_TARGETS:-}
+
+x-mail: &mail
+  SMTP_HOST: ${SMTP_HOST:?Set the SMTP server for password recovery}
+  SMTP_PORT: ${SMTP_PORT:-587}
+  SMTP_FROM: ${SMTP_FROM:?Set the verified sender address}
+  SMTP_USERNAME: ${SMTP_USERNAME:-}
+  SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+
+x-job: &job
+  <<: *image
+  restart: unless-stopped
+  depends_on:
+    backend:
+      condition: service_healthy
+
+services:
+  migrate:
+    <<: *image
+    environment: *runtime
+    command:
+      - sh
+      - -ec
+      - |
+        python -c 'from backend.app.config import validate_settings; validate_settings()'
+        exec python -m alembic upgrade head
+  backend:
+    <<: *image
+    restart: unless-stopped
+    environment:
+      <<: [*runtime, *mail]
+      FORWARDED_ALLOW_IPS: ${FORWARDED_ALLOW_IPS:-127.0.0.1}
+      LLM_PROVIDER: ${LLM_PROVIDER:-gemini}
+      LLM_MODEL: ${LLM_MODEL:-}
+      OPENAI_BASE_URL: ${OPENAI_BASE_URL:-https://api.openai.com/v1}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://127.0.0.1:11434}
+      AI_USER_REQUESTS_PER_MINUTE: ${AI_USER_REQUESTS_PER_MINUTE:-6}
+      AI_GLOBAL_REQUESTS_PER_MINUTE: ${AI_GLOBAL_REQUESTS_PER_MINUTE:-24}
+    ports:
+      - "127.0.0.1:${SENTRIQ_HOST_PORT:-8000}:8000"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: [CMD, python, "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/v1/health', timeout=3)"]
+      interval: 5s
+      timeout: 5s
+      retries: 24
+  worker:
+    <<: *job
+    environment: *runtime
+    command: [celery, -A, "backend.app.quality_worker:celery_app", worker, --loglevel=info, --concurrency=2]
+  scheduler:
+    <<: *job
+    environment:
+      <<: [*runtime, *mail]
+    command: [python, -m, backend.app.scheduler]

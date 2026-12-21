@@ -274,6 +274,57 @@
 .sq-access-card > button.sq-access-switch { width: 100%; justify-content: start; }
 .sq-access-card p.sq-access-switch { display: flex; flex-wrap: wrap; gap: .4rem; }
 .sq-access-switch button { font-size: inherit; }
+.sq-demo-comparison {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+  padding: 1rem 1.1rem 1.15rem;
+  font-size: .875rem;
+}
+.sq-demo-summary, .sq-demo-next {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: .35rem 1rem;
+}
+.sq-demo-summary { font-size: .8125rem; font-weight: 550; }
+.sq-demo-comparison ul {
+  margin: -.4rem 0 0;
+  padding: 0;
+  list-style: none;
+  background: var(--inset);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+.sq-demo-comparison li {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  align-items: start;
+  gap: .7rem;
+  padding: .8rem;
+}
+.sq-demo-comparison li + li { border-top: 1px solid var(--line); }
+.sq-demo-comparison li > code { font-size: .8125rem; }
+.sq-demo-comparison b { color: var(--brand-text); }
+.sq-demo-comparison dl { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .7rem; }
+.sq-demo-comparison dt { font-size: .75rem; color: var(--muted); margin-bottom: .24rem; }
+.sq-demo-comparison dd { display: flex; align-items: center; flex-wrap: wrap; gap: .2rem .65rem; }
+.sq-demo-comparison dd code { color: var(--muted); }
+.sq-demo-pass, .sq-demo-fail {
+  display: inline-flex;
+  align-items: center;
+  gap: .35rem;
+  font-size: .8125rem;
+  font-weight: 600;
+  color: var(--green);
+}
+.sq-demo-fail { color: var(--red); }
+.sq-demo-evidence { font-size: .8125rem; margin-top: .35rem; overflow-wrap: anywhere; }
+@media (max-width: 43rem) {
+  .sq-demo-comparison li { grid-template-columns: minmax(0, 1fr); gap: .5rem; }
+  .sq-demo-next button { width: 100%; }
+}
 @media (max-width: 49rem) {
   .sq-marketing-container { width: calc(100% - 2rem); }
   .sq-hero { grid-template-columns: minmax(0, 1fr); gap: 1.55rem; padding-block: 2.6rem; }

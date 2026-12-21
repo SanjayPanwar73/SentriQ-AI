@@ -13,6 +13,7 @@ from sqlalchemy import JSON, DateTime, ForeignKey, String, Text, func, select
 from sqlalchemy.orm import Mapped, Session, mapped_column
 
 from . import automation, providers
+from .ai_limits import reserve_ai_request
 from .contracts import example_request
 from .db import Base, get_db
 from .github_source import GitHubImport, fetch_snapshot
@@ -186,6 +187,8 @@ def generate(body: GenerationRequest, db: Session = Depends(get_db), user: User 
                            .order_by(Endpoint.path).limit(400)).all()
     catalog = [{"id": row.id, "path": row.path[:200], "summary": providers.clean(row.summary or "")[:120],
                 "expected_status": row.expected_status} for row in endpoints if row.expected_status and example_request(row) is not None]
+    if catalog and providers.configuration()["configured"]:
+        reserve_ai_request(db, user.id)
     result = generation_graph.invoke({"instruction": body.instruction, "catalog": catalog}, {"recursion_limit": 6})
     cases = []
     for item in result["proposals"]:
@@ -270,6 +273,7 @@ def chat(body: ChatRequest, db: Session = Depends(get_db), user: User = Depends(
     provider_issue = ""
     answer = ""
     if providers.configuration()["configured"]:
+        reserve_ai_request(db, user.id)
         try:
             reply, usage = providers.structured("Answer using only project facts and relevant code. Cite the provided sources.",
                 {"question": question, "facts": facts, "sources": sources, "code": [s["excerpt"][:1200] for s in snippets]}, Answer)
@@ -316,6 +320,8 @@ def fix(bug_id: str, db: Session = Depends(get_db), user: User = Depends(current
     matches = search(db, bug.project_id, bug.path + " " + bug.title)
     if not matches:
         raise HTTPException(409, "Index the relevant project source before requesting a patch.")
+    if providers.configuration()["configured"]:
+        reserve_ai_request(db, user.id)
     edit, usage = providers.structured(
         "Draft one minimal replacement within one source excerpt to address the observed contract discrepancy. "
         "Copy original text verbatim and label reasoning as a hypothesis.",

@@ -4,6 +4,7 @@ import {
 } from 'lucide-react'
 import { api, useIdentity, type Identity, type Project, type User, type Workspace } from './api'
 import { Feedback, Logo, useTask } from './ui'
+import { DemoPreview, workspaceDemoEnabled } from './DemoPreview'
 import './auth.css'
 
 type Mode = 'login' | 'register' | 'forgot' | 'reset'
@@ -33,6 +34,7 @@ export default function Auth({onLogin, theme = 'dark', toggleTheme}: AuthProps) 
   const [password, setPassword] = useState('')
   const [resetNotice, setResetNotice] = useState('')
   const [demoInfo, setDemoInfo] = useState('')
+  const [previewOpen, setPreviewOpen] = useState(false)
   const [submittedMode, setSubmittedMode] = useState<Mode | 'demo'>()
   const accessPanel = useRef<HTMLElement>(null)
   const task = useTask()
@@ -94,6 +96,10 @@ export default function Auth({onLogin, theme = 'dark', toggleTheme}: AuthProps) 
   function launchDemo() {
     setSubmittedMode('demo')
     void task.go(async () => {
+      if (!await workspaceDemoEnabled()) {
+        setPreviewOpen(true)
+        return
+      }
       try {
         await demo()
       } catch (error) {
@@ -128,12 +134,12 @@ export default function Auth({onLogin, theme = 'dark', toggleTheme}: AuthProps) 
           <p>Turn API specifications into reviewable tests. Run them against real endpoints and trace each failure back to its assertion.</p>
           <div className="actions sq-hero-actions">
             <button className="primary" type="button" disabled={task.busy} onClick={launchDemo}>
-              <Play size={16}/>{demoInfo || 'Try the demo'}
+              <Play size={16}/>{demoInfo || (task.busy ? 'Opening demo…' : 'Try the demo')}
             </button>
             <button className="secondary" type="button" disabled={task.busy} onClick={() => changeMode('register')}>Create an account</button>
           </div>
           <Feedback error={submittedMode === 'demo' ? task.error : undefined}/>
-          <small>The demo includes an API contract and draft tests ready to review.</small>
+          <small>Explore a sample API contract and the checks it generates.</small>
         </div>
         <ProductPreview/>
       </section>
@@ -193,6 +199,10 @@ export default function Auth({onLogin, theme = 'dark', toggleTheme}: AuthProps) 
     <footer className="sq-auth-footer"><div className="sq-marketing-container">
       <Logo/><span>API contracts, execution, and evidence.</span><a href="/docs" target="_blank" rel="noreferrer">API reference</a>
     </div></footer>
+    {previewOpen && <DemoPreview close={() => setPreviewOpen(false)} register={() => {
+      setPreviewOpen(false)
+      changeMode('register')
+    }}/>}
   </div>
 }
 

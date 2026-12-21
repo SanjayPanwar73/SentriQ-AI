@@ -4,7 +4,7 @@ import logging
 import os
 import secrets
 from pathlib import Path
-from urllib.parse import urlsplit
+from urllib.parse import parse_qs, urlsplit
 
 from dotenv import load_dotenv
 from cryptography.fernet import Fernet
@@ -12,8 +12,14 @@ from cryptography.fernet import Fernet
 ROOT = Path(__file__).resolve().parents[2]
 load_dotenv(ROOT / ".env")
 STATE_DIR = Path(os.getenv("SENTRIQ_STATE_DIR", ROOT / ".sentriq")).resolve()
-PRODUCTION = os.getenv("APP_ENV", "development").lower() == "production"
-DATABASE_URL = os.getenv("DATABASE_URL") or f"sqlite:///{(STATE_DIR / 'sentriq.db').as_posix()}"
+PRODUCTION = os.getenv("APP_ENV", "development").strip().lower() == "production"
+DATABASE_URL = os.getenv("DATABASE_URL", "").strip()
+if DATABASE_URL.startswith("postgres://"):
+    DATABASE_URL = "postgresql+psycopg2://" + DATABASE_URL.removeprefix("postgres://")
+if not DATABASE_URL:
+    if PRODUCTION:
+        raise RuntimeError("Supply DATABASE_URL in production")
+    DATABASE_URL = f"sqlite:///{(STATE_DIR / 'sentriq.db').as_posix()}"
 FRONTEND_URL = os.getenv("FRONTEND_URL") or "http://localhost:5173"
 ACCESS_MINUTES = int(os.getenv("JWT_ACCESS_TOKEN_EXPIRE_MINUTES") or 15)
 REFRESH_DAYS = int(os.getenv("JWT_REFRESH_TOKEN_EXPIRE_DAYS") or 7)
@@ -71,6 +77,7 @@ def redis_broker_url() -> str | None:
     if not value or any(character.isspace() for character in value):
         return None
     try:
+        servers = []
         for server in value.split(";"):
             scheme, delimiter, _ = server.partition("://")
             if not delimiter or scheme not in {"redis", "rediss", "redis+socket", "sentinel"}:
@@ -78,21 +85,47 @@ def redis_broker_url() -> str | None:
             parsed = urlsplit(server)
             if parsed.port == 0 or parsed.fragment or (scheme == "redis+socket" and not parsed.path):
                 return None
+            if scheme != "redis+socket" and not parsed.hostname:
+                return None
+            if PRODUCTION and scheme == "rediss":
+                options = parse_qs(parsed.query, keep_blank_values=True)
+                if options.get("ssl_cert_reqs", ["required"]) not in (["required"], ["CERT_REQUIRED"]):
+                    return None
+                if options.get("ssl_check_hostname", ["true"]) != ["true"]:
+                    return None
+                for key, default in (("ssl_cert_reqs", "required"), ("ssl_check_hostname", "true")):
+                    if key not in options:
+                        server += ("&" if "?" in server else "?") + key + "=" + default
+            servers.append(server)
     except ValueError:
         return None
-    return value
+    return ";".join(servers)
+
+
+def _https_url(value: str, name: str, *, origin_only=False) -> None:
+    try:
+        url = urlsplit(value)
+        if (url.scheme == "https" and url.hostname and url.port != 0 and url.username is None
+                and not url.query and not url.fragment and not any(c.isspace() or c == chr(92) for c in value)
+                and (not origin_only or url.path in {"", "/"})):
+            return
+    except ValueError:
+        pass
+    raise RuntimeError(f"{name} must be an HTTPS {'origin' if origin_only else 'URL'} without credentials")
 
 
 def validate_settings() -> None:
     signing_key()
     encryption_cipher()
-    if PRODUCTION and urlsplit(FRONTEND_URL).scheme != "https":
-        raise RuntimeError("FRONTEND_URL must use HTTPS in production")
-    if PRODUCTION and not os.getenv("DATABASE_URL"):
-        raise RuntimeError("Supply DATABASE_URL in production")
+    if PRODUCTION:
+        _https_url(FRONTEND_URL, "FRONTEND_URL", origin_only=True)
+        if not os.getenv("DATABASE_URL", "").strip():
+            raise RuntimeError("Supply DATABASE_URL in production")
+        if os.getenv("LLM_PROVIDER", "").strip().lower() in {"openai", "openai-compatible"}:
+            _https_url(os.getenv("OPENAI_BASE_URL", "https://api.openai.com/v1"), "OPENAI_BASE_URL")
     if os.getenv("REDIS_URL", "").strip() and redis_broker_url() is None:
         if PRODUCTION:
-            raise RuntimeError("REDIS_URL must be a Redis broker URL")
+            raise RuntimeError("Supply a valid REDIS_URL with certificate verification when using TLS")
         logging.getLogger("sentriq").warning(
             "REDIS_URL is not a Redis broker URL. Test runs and workflows will use the local worker."
         )

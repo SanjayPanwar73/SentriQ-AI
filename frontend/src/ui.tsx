@@ -3,6 +3,11 @@ import { AlertCircle, ChevronRight, Inbox, LoaderCircle } from 'lucide-react'
 import { Dialog } from './components/primitives'
 
 export const ProjectWriteContext = createContext(true)
+export const WorkspaceDemoContext = createContext(false)
+
+export function useWorkspaceDemo() {
+  return useContext(WorkspaceDemoContext)
+}
 
 export function useProjectWrite() {
   return useContext(ProjectWriteContext)

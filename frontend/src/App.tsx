@@ -6,7 +6,8 @@ import {
   PanelLeftOpen, Play, Plus, Search, Settings2, Sparkles, SquareTerminal, Sun, Trash2, Workflow,
 } from 'lucide-react'
 import { api, clearIdentity, restore, type Project, type User, type Workspace } from './api'
-import { Empty, Feedback, Loading, Logo, Modal, ProjectWriteContext, State, Tag, Title, useData, useTask } from './ui'
+import { Empty, Feedback, Loading, Logo, Modal, ProjectWriteContext, State, Tag, Title, useData, useTask, useWorkspaceDemo, WorkspaceDemoContext } from './ui'
+import { workspaceDemoEnabled } from './DemoPreview'
 import Auth from './Auth'
 import { CommandPalette, Notifications, navigation } from './ShellOverlays'
 import './shell.css'
@@ -67,6 +68,7 @@ type ConsoleProps = { user: User; setUser: (user: User | null) => void; theme: s
 type Overlay = '' | 'workspace' | 'project' | 'edit' | 'delete' | 'palette' | 'notifications' | 'environment'
 
 function Console({user, setUser, theme, toggleTheme}: ConsoleProps) {
+  const workspaceDemo = useData(workspaceDemoEnabled, [])
   const workspaces = useData(() => api<Workspace[]>('/workspaces'), [])
   const [workspaceId, setWorkspaceId] = useState(() => localStorage.getItem('sentriq:w:' + user.id) || '')
   const workspace = workspaces.data?.find(row => row.id === workspaceId) ?? workspaces.data?.[0]
@@ -196,7 +198,8 @@ function Console({user, setUser, theme, toggleTheme}: ConsoleProps) {
   }
   const initials = user.name.trim().split(/\s+/).slice(0, 2).map(word => word[0]?.toUpperCase()).join('') || 'S'
 
-  return <div className={'sq-shell' + (collapsed ? ' sq-shell--collapsed' : '')}>
+  return <WorkspaceDemoContext.Provider value={workspaceDemo.data === true}>
+    <div className={'sq-shell' + (collapsed ? ' sq-shell--collapsed' : '')}>
     <a className="sq-skip" href="#console-content">Skip to content</a>
     {navOpen && <button className="sq-scrim" type="button" tabIndex={-1} aria-label="Close navigation" onClick={closeNavigation}/>}
     <aside ref={sidebar} id="sq-sidebar" className={'sq-sidebar' + (navOpen ? ' sq-sidebar--open' : '')}>
@@ -337,7 +340,8 @@ function Console({user, setUser, theme, toggleTheme}: ConsoleProps) {
     {overlay === 'palette' && <CommandPalette entries={navItems} projects={projects.data ?? []} project={project} close={close}
       navigate={visit} switchProject={id => { close(); selectProject(id) }}/>}
     {overlay === 'notifications' && <Notifications key={project?.id} userId={user.id} project={project} close={close} navigate={visit}/>}
-  </div>
+    </div>
+  </WorkspaceDemoContext.Provider>
 }
 
 type ProjectsProps = {
@@ -403,6 +407,7 @@ function DeleteProject({project, close, removed}: {project: Project; close: () =
 
 type GettingStartedProps = { what: 'workspace' | 'project'; action: () => void; canCreate?: boolean; onJoined?: (id: string) => void }
 function GettingStarted({what, action, canCreate = true, onJoined}: GettingStartedProps) {
+  const workspaceDemo = useWorkspaceDemo()
   const [joinOpen, setJoinOpen] = useState(false)
   const [invitation, setInvitation] = useState('')
   const task = useTask()
@@ -417,8 +422,9 @@ function GettingStarted({what, action, canCreate = true, onJoined}: GettingStart
       <span className="sq-onboard-icon">{needsWorkspace ? <Layers3 size={23}/> : <FolderClosed size={23}/>}</span>
       <h1>{needsWorkspace ? 'Create your workspace' : 'Add your first project'}</h1>
       <p>{needsWorkspace ? 'Give your team one place to manage API contracts, runs, and findings.'
-        : canCreate ? 'Choose an API target for your contract checks. You can use the bundled demo to explore SentriQ.'
-        : 'Ask a workspace owner or developer to add a project.'}</p>
+        : !canCreate ? 'Ask a workspace owner or developer to add a project.'
+        : workspaceDemo ? 'Choose an API target for your contract checks. You can use the bundled demo to explore SentriQ.'
+        : 'Add an API base URL, then import your contract to start reviewing checks.'}</p>
       <div className="actions">
         {canCreate && <button className="primary" onClick={action}><Plus size={16}/>Create {what}</button>}
         {onJoined && <button className="secondary" onClick={() => setJoinOpen(true)}>Join workspace</button>}
@@ -446,11 +452,14 @@ type CreationProps = {
   close: () => void; saved: (id: string) => void
 }
 function Creation({variant, workspace, project, close, saved}: CreationProps) {
+  const workspaceDemo = useWorkspaceDemo()
   const editing = variant === 'edit'
   const isWorkspace = variant === 'workspace'
   const [name, setName] = useState(editing ? project?.name ?? '' : '')
   const [description, setDescription] = useState(editing ? project?.description ?? '' : '')
-  const [target, setTarget] = useState(editing ? project?.base_url ?? 'demo://faulty' : 'demo://faulty')
+  const [enteredTarget, setTarget] = useState<string>()
+  const initialTarget = editing ? project?.base_url : 'demo://faulty'
+  const target = enteredTarget ?? (!workspaceDemo && initialTarget?.startsWith('demo://') ? '' : initialTarget ?? '')
   const [environment, setEnvironment] = useState(editing ? project?.environment ?? 'local' : 'local')
   const task = useTask()
   function submit(event: FormEvent) {
@@ -469,7 +478,10 @@ function Creation({variant, workspace, project, close, saved}: CreationProps) {
       <label>Name<input required autoFocus value={name} onChange={event => setName(event.target.value)} maxLength={100}/></label>
       {!isWorkspace && <>
         <label>Description<textarea rows={2} value={description} maxLength={4000} onChange={event => setDescription(event.target.value)}/></label>
-        <label>API base URL<input required value={target} maxLength={2048} onChange={event => setTarget(event.target.value)}/><small>Use demo://faulty or demo://corrected for the bundled catalog.</small></label>
+        <label>API base URL<input required type="url" pattern={workspaceDemo ? undefined : 'https?://.+'}
+          placeholder="https://api.example.com" value={target} maxLength={2048} onChange={event => setTarget(event.target.value)}/>
+          <small>{workspaceDemo ? 'Use demo://faulty or demo://corrected for the bundled catalog.'
+            : 'Enter an HTTP or HTTPS URL. Running tests requires an operator-approved HTTPS origin.'}</small></label>
         <label>Environment<select value={environment} onChange={event => setEnvironment(event.target.value)}>
           {environments.map(value => <option key={value} value={value}>{capital(value)}</option>)}
         </select></label>

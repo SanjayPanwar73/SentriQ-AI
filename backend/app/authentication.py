@@ -169,7 +169,10 @@ def issue_tokens(db: Session, response: Response, user: User, session: AuthSessi
 
 def verify_origin(request: Request):
     origin = request.headers.get("origin")
-    if origin and origin not in (config.FRONTEND_URL.rstrip("/"), str(request.base_url).rstrip("/")):
+    allowed = {config.FRONTEND_URL.rstrip("/")}
+    if not config.PRODUCTION:
+        allowed.add(str(request.base_url).rstrip("/"))
+    if origin and origin not in allowed:
         raise HTTPException(403, "Origin is not permitted")
     if request.headers.get("sec-fetch-site") == "cross-site":
         raise HTTPException(403, "Cross-site session request is not permitted")

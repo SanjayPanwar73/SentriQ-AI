@@ -1,19 +1,79 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import App from '../src/App'
 import Auth from '../src/Auth'
 import Dashboard from '../src/Dashboard'
 import { Cases } from '../src/Cases'
-import { api, type Project } from '../src/api'
+import { api, restore, type Project } from '../src/api'
 import { TooltipProvider } from '../src/components/primitives'
 
 vi.mock('../src/api',async load=>{
   const original=await load<typeof import('../src/api')>()
-  return {...original,api:vi.fn()}
+  return {...original,api:vi.fn(),restore:vi.fn()}
 })
 const mock=vi.mocked(api)
 const project:Project={id:'project',workspace_id:'workspace',name:'Catalog',description:'Store API',base_url:'demo://faulty',environment:'local'}
-afterEach(()=>{cleanup();mock.mockReset()})
+afterEach(()=>{cleanup();mock.mockReset();vi.mocked(restore).mockReset()})
+
+const demoResponse = {
+  operations: 7,
+  checks: [{
+    method: 'GET', path: '/catalog/items',
+    faulty: {passed: false, status_code: 201, failures: ['Expected 200, received 201.']},
+    corrected: {passed: true, status_code: 200, failures: []},
+  }],
+}
+
+describe('Public demo', () => {
+  it('compares the actual API results and opens registration without creating an account', async () => {
+    mock.mockResolvedValueOnce({workspace_demo: false}).mockResolvedValueOnce(demoResponse)
+    const onLogin = vi.fn()
+    render(<Auth onLogin={onLogin}/>)
+    fireEvent.click(screen.getByRole('button', {name: 'Try the demo'}))
+    const preview = within(await screen.findByRole('dialog', {name: /Contract comparison/}))
+    expect(await preview.findByText('7 documented operations')).toBeTruthy()
+    expect(preview.getByText(/catalog\/items/)).toBeTruthy()
+    expect(preview.getByText('HTTP 201')).toBeTruthy()
+    expect(preview.getByText('Expected 200, received 201.')).toBeTruthy()
+    expect(preview.getByText('HTTP 200')).toBeTruthy()
+    expect(preview.getByText('Passed')).toBeTruthy()
+    fireEvent.click(preview.getByRole('button', {name:'Create an account'}))
+    expect(await screen.findByRole('heading', {name:'Create your account'})).toBeTruthy()
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(mock.mock.calls).toEqual([['/capabilities'], ['/demo/preview']])
+    expect(onLogin).not.toHaveBeenCalled()
+  })
+
+  it('keeps the demo read-only on capability errors and lets the visitor retry failed checks', async () => {
+    mock.mockRejectedValueOnce(new Error('Capabilities unavailable'))
+      .mockRejectedValueOnce(new Error('Could not load results.')).mockResolvedValueOnce(demoResponse)
+    render(<Auth onLogin={vi.fn()}/>)
+    fireEvent.click(screen.getByRole('button', {name:'Launch demo'}))
+    const preview = within(await screen.findByRole('dialog'))
+    expect((await preview.findByRole('alert')).textContent).toContain('Could not load results.')
+    fireEvent.click(preview.getByRole('button', {name:'Retry'}))
+    expect(await preview.findByText('Failed')).toBeTruthy()
+    expect(mock.mock.calls).toEqual([['/capabilities'], ['/demo/preview'], ['/demo/preview']])
+  })
+
+  it.each([false, true])('uses the server demo flag (%s) to select a new project target', async workspaceDemo => {
+    vi.mocked(restore).mockResolvedValue({access_token:'test', user:{id:'user', name:'Member', email:'member@example.com'}})
+    mock.mockImplementation(async path => {
+      if (path === '/capabilities') return {workspace_demo:workspaceDemo}
+      if (path === '/workspaces') return [{id:'workspace', name:'Engineering',role:'owner'}]
+      return []
+    })
+    render(<MemoryRouter><App/></MemoryRouter>)
+    fireEvent.click(await screen.findByRole('button', {name:'Create project'}))
+    const target = screen.getByRole<HTMLInputElement>('textbox', {name:/API base URL/})
+    expect(target.value).toBe(workspaceDemo ? 'demo://faulty' : '')
+    fireEvent.change(target, {target:{value:'demo://corrected'}})
+    expect(target.checkValidity()).toBe(workspaceDemo)
+    fireEvent.change(target, {target:{value:'http://api.example.com'}})
+    expect(target.checkValidity()).toBe(true)
+  })
+})
 
 describe('SentriQ console',()=>{
   it('renders data returned by the analytics API',async()=>{
