@@ -4,23 +4,29 @@ import json
 import os
 import re
 import time
+from functools import cache
 from urllib.parse import urlsplit
 
 import httpx
 from fastapi import HTTPException
 
+from backend.fieldwork import storefront
 from . import config
 from .contracts import PRIVATE, READ_METHODS, bind_path, invalid, redact
 
 RESPONSE_LIMIT = 256 * 1024
 SAFE_HEADERS = {"accept", "accept-language", "if-none-match"}
+_demo_storefront = cache(storefront)
 
 
 def target(base_url):
     if base_url in {"demo://faulty", "demo://corrected"}:
         if config.PRODUCTION:
             raise HTTPException(403, "The synthetic demo is available in development only.")
-        origin = os.getenv("SENTRIQ_DEMO_ORIGIN", "http://127.0.0.1:8010").rstrip("/")
+        origin = os.getenv("SENTRIQ_DEMO_ORIGIN")
+        if origin is None:
+            return None, {}, {}
+        origin = origin.rstrip("/")
         parts = urlsplit(origin)
         if (parts.scheme != "http" or parts.hostname not in {"127.0.0.1", "localhost", "::1", "demo"}
                 or parts.username or parts.password or parts.path or parts.query or parts.fragment):
@@ -52,7 +58,16 @@ def exchange(base_url, method, path, params=None, headers=None, limit=RESPONSE_L
     request_headers = {"accept": "application/json", **headers, **fixed_headers, "accept-encoding": "identity"}
     started = time.monotonic()
     try:
-        with httpx.Client(timeout=httpx.Timeout(5, connect=3), follow_redirects=False, trust_env=False) as client:
+        if origin is None:
+            # Run only the private Fieldwork app, preserving the demo service's mount path.
+            from fastapi.testclient import TestClient
+
+            origin = "/" + base_url.removeprefix("demo://")
+            client = TestClient(_demo_storefront(base_url == "demo://faulty"), root_path=origin,
+                                follow_redirects=False, raise_server_exceptions=False)
+        else:
+            client = httpx.Client(timeout=httpx.Timeout(5, connect=3), follow_redirects=False, trust_env=False)
+        with client:
             with client.stream(method, origin + path, params=params, headers=request_headers, extensions=extensions) as response:
                 if 300 <= response.status_code < 400 and response.status_code != 304:
                     raise HTTPException(422, "Redirect responses are refused by the runner.")
